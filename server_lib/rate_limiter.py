@@ -17,6 +17,8 @@ class RateLimitConfig:
     burst_limit: int = 30  # Increased for testing
     burst_window: float = 2.0  # Increased window
     block_duration: float = 60.0  # Reduced block duration
+    max_tracked_ips: int = 10000  # Upper bound on per-IP state kept in memory
+    enabled: bool = True  # Set False to run without any throttling (load tests, demos)
 
 
 class RateLimiter:
@@ -46,7 +48,12 @@ class RateLimiter:
             (is_allowed, reason)
         """
         current_time = time.time()
-        
+
+        if not self._config.enabled:
+            with self._lock:
+                self._total_requests += 1
+            return True, "OK"
+
         with self._lock:
             self._total_requests += 1
             ip_data = self._ip_data[client_ip]
@@ -89,8 +96,27 @@ class RateLimiter:
             # Record this request
             ip_data['requests'].append(current_time)
             ip_data['burst_requests'].append(current_time)
-            
+
+            # Keep the per-IP table bounded: an attacker cycling source addresses
+            # would otherwise grow it without limit for the life of the process.
+            self._evict_locked()
+
             return True, "OK"
+
+    def _evict_locked(self) -> int:
+        """Drop the least recently active IPs once the tracking cap is exceeded."""
+        overflow = len(self._ip_data) - self._config.max_tracked_ips
+        if overflow <= 0:
+            return 0
+
+        def last_seen(item: Tuple[str, Dict]) -> float:
+            requests = item[1]['requests']
+            return requests[-1] if requests else 0.0
+
+        for ip, _ in sorted(self._ip_data.items(), key=last_seen)[:overflow]:
+            del self._ip_data[ip]
+            self._rate_limited_ips.discard(ip)
+        return overflow
     
     def _clean_old_requests(self, ip_data: Dict[str, deque], current_time: float) -> None:
         """Remove old requests outside time windows."""
@@ -151,9 +177,16 @@ class RateLimiter:
             }
     
     def unblock_ip(self, client_ip: str) -> bool:
-        """Manually unblock an IP address."""
+        """Clear an IP's block *and* its history.
+
+        Clearing only ``blocked_until`` left the burst window full, so the next
+        request from that address was blocked again straight away. An operator
+        asking to unblock an address wants a clean slate for it.
+        """
         with self._lock:
             if client_ip in self._ip_data:
+                self._ip_data[client_ip]['requests'].clear()
+                self._ip_data[client_ip]['burst_requests'].clear()
                 self._ip_data[client_ip]['blocked_until'] = 0.0
                 self._rate_limited_ips.discard(client_ip)
                 return True
@@ -192,3 +225,31 @@ def get_rate_limiter() -> RateLimiter:
 def check_rate_limit(client_ip: str) -> Tuple[bool, str]:
     """Convenience function to check rate limit."""
     return get_rate_limiter().is_allowed(client_ip)
+
+
+def configure_rate_limiter(
+    enabled: bool = True,
+    requests_per_minute: int | None = None,
+    requests_per_hour: int | None = None,
+    burst_limit: int | None = None,
+    burst_window: float | None = None,
+    block_duration: float | None = None,
+) -> RateLimiter:
+    """Apply runtime settings to the global limiter.
+
+    The server calls this once at startup so limits can be tuned (or switched
+    off for load tests) without editing module constants.
+    """
+    limiter = get_rate_limiter()
+    config = limiter._config
+    updated = RateLimitConfig(
+        requests_per_minute=config.requests_per_minute if requests_per_minute is None else requests_per_minute,
+        requests_per_hour=config.requests_per_hour if requests_per_hour is None else requests_per_hour,
+        burst_limit=config.burst_limit if burst_limit is None else burst_limit,
+        burst_window=config.burst_window if burst_window is None else burst_window,
+        block_duration=config.block_duration if block_duration is None else block_duration,
+        max_tracked_ips=config.max_tracked_ips,
+        enabled=enabled,
+    )
+    limiter._config = updated
+    return limiter

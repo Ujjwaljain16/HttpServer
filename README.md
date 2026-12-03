@@ -3,7 +3,7 @@
 <div align="center">
 
 [![Python](https://img.shields.io/badge/Python-3.11+-blue.svg)](https://python.org)
-[![Tests](https://img.shields.io/badge/Tests-100%25%20passing-brightgreen.svg)](#testing)
+[![Tests](https://img.shields.io/badge/Tests-231%20passing-brightgreen.svg)](#testing)
 [![Security](https://img.shields.io/badge/Security-Enterprise%20Grade-red.svg)](#security-features)
 [![Performance](https://img.shields.io/badge/Performance-500%2B%20req%2Fs-orange.svg)](#performance)
 
@@ -30,10 +30,11 @@ This project showcases a complete HTTP server implementation. Built entirely fro
 **See it in action!** Run the comprehensive test suite to showcase all features:
 
 ```bash
-# Start the server
-python server.py 8080 127.0.0.1 4
+# Run the test suite
+python -m pytest
 
-# Run the comprehensive test suite
+# Or start the server and run the end-to-end demo
+python server.py 8080 127.0.0.1 4
 python final_demo_test.py
 ```
 
@@ -49,7 +50,9 @@ python final_demo_test.py
 - ✅ **Persistent Connections** - Keep-alive with 30-second idle timeout
 - ✅ **Request Limits** - Maximum 100 requests per connection
 - ✅ **Proper Headers** - Connection, Keep-Alive, Content-Type, Content-Length
-- ✅ **Status Codes** - 200, 201, 400, 403, 404, 405, 415, 503
+- ✅ **Status Codes** - 200, 201, 304, 400, 403, 404, 405, 413, 415, 429, 500, 501, 503, 505
+- ✅ **Conditional GET** - `ETag` / `Last-Modified` with 304 responses
+- ✅ **HEAD Support** - Headers identical to GET, body suppressed
 
 ### 🔧 **Multi-threading & Performance**
 - ✅ **Thread Pool** - Fixed-size worker thread pool with bounded queue
@@ -79,11 +82,11 @@ python final_demo_test.py
 - ✅ **Connection Pooling** - Efficient resource management
 
 ### 🧪 **Comprehensive Testing**
-- ✅ **Unit Tests** - 28+ tests with 100% pass rate
-- ✅ **Integration Tests** - Complete end-to-end testing
-- ✅ **Load Testing** - Thread pool saturation and 503 behavior
-- ✅ **Security Testing** - Path traversal and Host header validation
-- ✅ **Performance Testing** - Concurrent request handling
+- ✅ **Unit Tests** - Parser, responses, security, limiters, CORS and handlers
+- ✅ **Integration Tests** - Real sockets against a running server on an ephemeral port
+- ✅ **Protocol Tests** - Malformed requests, framing errors, duplicate Content-Length, keep-alive
+- ✅ **Security Testing** - Path traversal, Host header validation, rate limiting
+- ✅ **231 tests, all passing** (`python -m pytest`)
 
 ## 🚀 Quick Start
 
@@ -121,9 +124,22 @@ curl http://127.0.0.1:8080/security-dashboard
 # Test CORS
 curl -H "Origin: http://localhost:3000" http://127.0.0.1:8080/
 
-# Test advanced features
-python test_advanced_features.py
+# Health probe
+curl http://127.0.0.1:8080/healthz
 ```
+
+## 🧪 Testing
+
+```bash
+pip install -e ".[dev]"
+python -m pytest                              # 231 unit + integration tests
+python -m pytest --cov=server_lib --cov=server
+```
+
+The integration tests launch `server.py` on an ephemeral port (pass `0`) against a
+generated site in a temporary directory, so they never touch the checked-in
+`resources/` tree. `final_demo_test.py` is kept as a black-box demo that drives a
+server started on port 8080.
 
 ## 📖 Documentation
 
@@ -166,7 +182,7 @@ This project includes comprehensive documentation:
 │   └── uploads/                  # POST upload directory
 │       └── upload_*.json         # Uploaded files
 ├── final_demo_test.py            # Comprehensive test suite (28 tests)
-├── quick_test.py                 # Quick functionality test
+├── tests/                        # pytest suite (unit + integration)
 ├── requirements.txt              # Python dependencies
 ├── REQUIREMENTS_CHECKLIST.md     # Requirements verification
 ├── TECHNICAL_DOCUMENTATION.md    # Technical implementation docs
@@ -188,10 +204,12 @@ This project includes comprehensive documentation:
 | `GET` | `/photo.jpg` | Sample image | 200 OK |
 | `GET` | `/photo2.jpg` | Sample image | 200 OK |
 | `GET` | `/big.png` | Large image for testing | 200 OK |
-| `GET` | `/sample_data.json` | Sample JSON data | 200 OK |
+| `GET` | `/sample_data.json` | Sample JSON data (`application/json`) | 200 OK |
 | `GET` | `/simple_test.json` | Test JSON file | 200 OK |
 | `GET` | `/test_payload.json` | Test payload | 200 OK |
 | `GET` | `/metrics` | Performance metrics | 200 OK |
+| `GET` | `/healthz` | Liveness probe (JSON) | 200 OK |
+| `HEAD` | any served path | Headers only, no body | 200 OK |
 | `GET` | `/security-dashboard` | Security monitoring | 200 OK |
 | `POST` | `/upload` | JSON data upload | 201 Created |
 
@@ -231,9 +249,20 @@ curl http://127.0.0.1:8080/../etc/passwd
 python server.py [port] [host] [thread_pool_size]
 ```
 
-- `port`: Server port (default: 8080)
+- `port`: Server port (default: 8080; `0` picks a free port)
 - `host`: Server host (default: 127.0.0.1)
-- `thread_pool_size`: Number of worker threads (default: 10
+- `thread_pool_size`: Number of worker threads (default: 10)
+
+Optional flags:
+
+| Flag | Default | Meaning |
+|------|---------|---------|
+| `--resources DIR` | `resources/` next to `server.py` | Static file root |
+| `--max-body-size BYTES` | `10485760` | Largest accepted request body |
+| `--rate-limit-per-minute N` | `120` | Per-IP request budget |
+| `--rate-limit-burst N` | `30` | Per-IP burst budget in the 2 s window |
+| `--disable-rate-limit` | off | Serve without throttling (load tests, demos) |
+| `--version` | - | Print the server version |
 
   ---
  
