@@ -9,7 +9,7 @@ import json
 import logging
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, Dict, Any, List
 from contextlib import contextmanager
@@ -91,7 +91,7 @@ class ServerLogger:
             return
         
         log_entry = {
-            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             "thread_name": threading.current_thread().name,
             "level": level,
             "message": message,
@@ -110,50 +110,35 @@ class ServerLogger:
     
     def debug(self, message: str, *args, extra_data: Optional[Dict[str, Any]] = None) -> None:
         """Log a debug message."""
-        if args and not extra_data:
-            formatted_message = message % args
-        else:
-            formatted_message = message
+        formatted_message = message % args if args else message
         self.logger.debug(formatted_message)
         if self._json_file_handle:
             self._log_json("DEBUG", formatted_message, extra_data)
     
     def info(self, message: str, *args, extra_data: Optional[Dict[str, Any]] = None) -> None:
         """Log an info message."""
-        if args and not extra_data:
-            formatted_message = message % args
-        else:
-            formatted_message = message
+        formatted_message = message % args if args else message
         self.logger.info(formatted_message)
         if self._json_file_handle:
             self._log_json("INFO", formatted_message, extra_data)
     
     def warning(self, message: str, *args, extra_data: Optional[Dict[str, Any]] = None) -> None:
         """Log a warning message."""
-        if args and not extra_data:
-            formatted_message = message % args
-        else:
-            formatted_message = message
+        formatted_message = message % args if args else message
         self.logger.warning(formatted_message)
         if self._json_file_handle:
             self._log_json("WARNING", formatted_message, extra_data)
     
     def error(self, message: str, *args, extra_data: Optional[Dict[str, Any]] = None) -> None:
         """Log an error message."""
-        if args and not extra_data:
-            formatted_message = message % args
-        else:
-            formatted_message = message
+        formatted_message = message % args if args else message
         self.logger.error(formatted_message)
         if self._json_file_handle:
             self._log_json("ERROR", formatted_message, extra_data)
     
     def critical(self, message: str, *args, extra_data: Optional[Dict[str, Any]] = None) -> None:
         """Log a critical message."""
-        if args and not extra_data:
-            formatted_message = message % args
-        else:
-            formatted_message = message
+        formatted_message = message % args if args else message
         self.logger.critical(formatted_message)
         if self._json_file_handle:
             self._log_json("CRITICAL", formatted_message, extra_data)

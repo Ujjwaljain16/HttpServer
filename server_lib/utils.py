@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import secrets
-from datetime import datetime
+from datetime import datetime, timezone
 
 
 def generate_upload_filename() -> str:
@@ -11,7 +11,7 @@ def generate_upload_filename() -> str:
     
     Format: upload_<YYYYMMDD>_<HHMMSS>_<6hex>.json
     """
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     date_str = now.strftime("%Y%m%d")
     time_str = now.strftime("%H%M%S")
     random_hex = secrets.token_hex(3)  # 6 characters

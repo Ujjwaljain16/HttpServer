@@ -17,7 +17,7 @@ import logging
 import os
 import re
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Optional
 from urllib.parse import unquote
@@ -51,7 +51,7 @@ def log_security_violation(client_addr: str, request_line: str, reason: str, log
         log_file = "security.log"
     
     # Get current ISO timestamp
-    timestamp = datetime.utcnow().isoformat() + "Z"
+    timestamp = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     
     # Format log entry
     log_entry = f"[{timestamp}] SECURITY VIOLATION - {client_addr} - {request_line} - {reason}"
